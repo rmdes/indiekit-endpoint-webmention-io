@@ -102,6 +102,9 @@ export default class WebmentionEndpoint {
     return publicRouter;
   }
 
+  /**
+   * @param {IndiekitInstance} Indiekit - Indiekit instance
+   */
   init(Indiekit) {
     Indiekit.addEndpoint(this);
 

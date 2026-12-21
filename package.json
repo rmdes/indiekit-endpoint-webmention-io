@@ -37,10 +37,10 @@
     "index.js"
   ],
   "dependencies": {
-    "@indiekit/error": "^1.0.0-beta.28",
+    "@indiekit/error": "^1.0.0-beta.32",
     "@rmdes/indiekit-startup-gate": "^1.0.0",
     "express": "^5.3.0",
-    "sanitize-html": "^2.17.7"
+    "sanitize-html": "^2.19.0"
   },
   "publishConfig": {
     "access": "public"
