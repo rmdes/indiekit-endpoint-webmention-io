@@ -37,6 +37,7 @@
       "hide": "Hide",
       "unhide": "Unhide",
       "block": "Block",
+      "blockAuthor": "Block author",
       "hidden": "Hidden",
       "reasonManual": "manual",
       "reasonBlocklist": "blocklist",
@@ -54,6 +55,8 @@
       "blockButton": "Block Domain",
       "unblock": "Unblock",
       "empty": "No domains blocked.",
+      "authors": "Blocked authors",
+      "authorLabel": "Author",
       "privacy": {
         "title": "Privacy Removal",
         "description": "Permanently delete all webmentions from a domain and block future ones. Use for GDPR or personal removal requests.",
@@ -71,7 +74,7 @@
       "statusQuarantined": "Quarantined",
       "howItWorks": "What each action does",
       "howQuarantine": "Quarantine — mentions already published stay visible. Anything new from this domain is kept but held for review, so you can approve it or block the domain once you have seen it. Reversible.",
-      "howBlock": "Block — every mention from this domain is hidden, both those already stored and anything that arrives later. Nothing is deleted, so unblocking restores them. Reversible.",
+      "howBlock": "Block — every mention from this domain is hidden, both those already stored and anything that arrives later. Nothing is deleted, so unblocking restores them. On a site many people share, such as bsky.app, block the author instead, from the list of webmentions. Reversible.",
       "howPrivacy": "Privacy removal — every mention from this domain is deleted from the database and the domain is listed. This cannot be undone.",
       "quarantine": {
         "title": "Quarantine a domain",

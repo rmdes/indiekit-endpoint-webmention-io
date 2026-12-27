@@ -1,270 +1,83 @@
 # @rmdes/indiekit-endpoint-webmention-io
 
-Webmention moderation endpoint for [Indiekit](https://getindiekit.com). Syncs webmentions from webmention.io into MongoDB with delete, block, and privacy removal capabilities.
+View and moderate the webmentions [webmention.io](https://webmention.io) receives for you, from [Indiekit](https://getindiekit.com).
 
-## Features
-
-- **Background Sync**: Automatically fetches webmentions from webmention.io every 15 minutes (configurable)
-- **Moderation Dashboard**: Admin UI for hiding/unhiding webmentions
-- **Domain Blocking**: Block spam domains (hides all mentions, blocks future ones)
-- **Privacy Removal**: permanently delete a domain's mentions from this database and block it (webmention.io keeps its own copy)
-- **Public JSON API**: Drop-in replacement for webmention.io API with server-side caching
-- **MongoDB Storage**: Persistent storage with indexes for fast queries
-- **Incremental Sync**: Only fetches new webmentions since last sync (efficient)
-- **Full Re-sync**: Option to clear and re-import all webmentions
+It is a version of `@indiekit/endpoint-webmention-io` that keeps a copy of your webmentions in Indiekit's database, so that you can choose which to show, and your website can read them from Indiekit. If you only want to see which webmentions you received, use `@indiekit/endpoint-webmention-io`. Don't use both.
 
 ## Installation
 
-```bash
+```sh
 npm install @rmdes/indiekit-endpoint-webmention-io
 ```
 
-## Configuration
+Add the plug-in to your Indiekit configuration:
 
-```javascript
-// indiekit.config.js
+```js
 export default {
-  plugins: [
-    "@rmdes/indiekit-endpoint-webmention-io",
-  ],
-
-  "@rmdes/indiekit-endpoint-webmention-io": {
-    mountPath: "/webmentions",            // Optional, default "/webmentions"
-    token: process.env.WEBMENTION_IO_TOKEN,  // REQUIRED: webmention.io API token
-    domain: "example.com",                // REQUIRED: domain to fetch webmentions for
-    syncInterval: 900_000,                // Optional, default 15 minutes (in ms)
-    cacheTtl: 60,                         // Optional, default 60 seconds (public API cache)
-  },
+  plugins: ["@rmdes/indiekit-endpoint-webmention-io"],
 };
 ```
 
-### Getting Your Webmention.io Token
+Then set the environment variable `WEBMENTION_IO_TOKEN` to the API key from your [webmention.io settings](https://webmention.io/settings).
 
-1. Sign up at [webmention.io](https://webmention.io)
-2. Add your domain
-3. Find your token in the dashboard
-4. Store it in your `.env` file:
-   ```bash
-   WEBMENTION_IO_TOKEN=your_token_here
-   ```
+Requires Node.js 22.1 or later, and a database: MongoDB or SQLite.
 
-## Usage
+## Options
 
-### Admin Dashboard
+| Option         | Type     | Description                                                                                                  |
+| :------------- | :------- | :----------------------------------------------------------------------------------------------------------- |
+| `token`        | `string` | Webmention.io API key. _Required_, defaults to `WEBMENTION_IO_TOKEN`.                                        |
+| `domain`       | `string` | Domain to get webmentions for, as listed on webmention.io. _Optional_, defaults to that of your publication. |
+| `mountPath`    | `string` | Path of the ‘Webmentions’ page. _Optional_, defaults to `/webmentions`.                                      |
+| `syncInterval` | `number` | Milliseconds between checks for new webmentions. _Optional_, defaults to `900000` (15 minutes).              |
+| `cacheTtl`     | `number` | Seconds browsers and proxies may keep the answers of the public address. _Optional_, defaults to `60`.       |
 
-Visit `/webmentions` in your Indiekit admin panel to:
+## Moderation
 
-- View all webmentions (paginated)
-- Filter by visibility (all/visible/hidden)
-- Filter by type (likes/replies/reposts/mentions)
-- Hide/unhide individual webmentions
-- Block spam domains
-- Remove mentions for privacy requests (local copy only)
+On the ‘Webmentions’ page, and its blocklist, you can:
 
-### Manual Sync
+- **Hide** a single webmention.
+- **Block an author**: hides all their webmentions, now and later.
+- **Block a domain**: hides all webmentions from everyone on that domain, now and later. For somebody on a site many people share, such as `bsky.app` or `mastodon.social`, block the author instead.
+- **Quarantine a domain**: keeps what it already sent, and holds new webmentions until you have looked at them.
+- **Remove a domain for privacy**: deletes all its webmentions, and never stores another. This can't be undone.
 
-Trigger sync via admin dashboard buttons:
-- **Sync Now**: Incremental sync (fetch only new mentions since last sync)
-- **Full Re-sync**: Delete all and re-import everything from webmention.io
+Except for the last, all of these can be undone, and hidden webmentions are then shown again.
 
-Or via POST requests:
-```bash
-# Incremental sync
-curl -X POST https://your-site.com/webmentions/sync
+These only change the copy Indiekit has. Webmention.io keeps its own, and has pages to [delete a webmention](https://webmention.io/dashboard) or [block a domain](https://webmention.io/settings/blocks) there.
 
-# Full re-sync (destructive!)
-curl -X POST https://your-site.com/webmentions/sync/full
+## Syncing
+
+New webmentions are fetched every 15 minutes, or when you choose ‘Sync Now’.
+
+‘Full Re-sync’ fetches all of them again. It updates those that have changed, adds any that are missing, and removes those that are no longer on webmention.io. Hidden webmentions stay hidden, and nothing changes if webmention.io can't be reached.
+
+If the author of a webmention has no photo, the plug-in looks for one on the homepage of their website.
+
+## Show webmentions on your website
+
+The webmentions you haven't hidden are public at `/webmentions/api/mentions`, in the [same format](https://github.com/aaronpk/webmention.io#api) as webmention.io:
+
+```js
+const url = "https://indiekit.example/webmentions/api/mentions";
+const target = encodeURIComponent("https://website.example/notes/1");
+const response = await fetch(`${url}?target=${target}`);
+const { children } = await response.json();
 ```
 
-### Public JSON API
+| Parameter     | Description                                                                        |
+| :------------ | :--------------------------------------------------------------------------------- |
+| `target`      | Address of a post, with or without a slash at the end                              |
+| `wm-property` | Type: `in-reply-to`, `like-of`, `repost-of`, `bookmark-of`, `mention-of` or `rsvp` |
+| `per-page`    | How many to return. Defaults to `50`, at most `10000`                              |
+| `page`        | Page number, starting at `0`                                                       |
 
-The plugin exposes a public JSON API at `/webmentions/api/mentions` that can replace direct calls to webmention.io:
+If a proxy in front of Indiekit only forwards some paths, add `/webmentions` to them.
 
-**Fetch all webmentions:**
-```javascript
-fetch('/webmentions/api/mentions?page=0&per-page=50')
-```
+## Credits
 
-**Filter by target URL:**
-```javascript
-fetch('/webmentions/api/mentions?target=https://example.com/post')
-```
-
-**Filter by type:**
-```javascript
-fetch('/webmentions/api/mentions?wm-property=like-of')
-```
-
-**Response format (JF2):**
-```json
-{
-  "type": "feed",
-  "name": "Webmentions",
-  "children": [
-    {
-      "type": "entry",
-      "wm-id": 12345,
-      "wm-received": "2025-02-13T10:00:00.000Z",
-      "wm-property": "in-reply-to",
-      "wm-target": "https://example.com/post",
-      "author": {
-        "type": "card",
-        "name": "Author Name",
-        "url": "https://author.site/",
-        "photo": "https://author.site/photo.jpg"
-      },
-      "url": "https://source.site/post",
-      "published": "2025-02-13T09:00:00.000Z",
-      "content": {
-        "html": "<p>Reply text...</p>",
-        "text": "Reply text..."
-      }
-    }
-  ]
-}
-```
-
-### Moderation Workflows
-
-#### Hide a webmention
-```bash
-POST /webmentions/:wmId/hide
-```
-Marks the webmention as hidden (won't appear in public API).
-
-#### Unhide a webmention
-```bash
-POST /webmentions/:wmId/unhide
-```
-Restores a hidden webmention.
-
-#### Block a domain
-```bash
-POST /webmentions/block
-Body: domain=spam.example.com
-```
-- Hides all existing mentions from the domain
-- Adds domain to blocklist
-- Future mentions from this domain are filtered during sync
-
-#### Privacy removal
-```bash
-POST /webmentions/privacy-remove
-Body: domain=user-request.example.com
-```
-- **Permanently deletes** all mentions from the domain
-- Adds domain to blocklist with reason="privacy"
-- Irreversible here; the mention still exists on webmention.io, ask them separately for removal at the source
-
-#### Unblock a domain
-```bash
-POST /webmentions/blocklist/:domain/delete
-```
-- Removes domain from blocklist
-- Unhides mentions that were hidden by the blocklist (not manual or privacy)
-
-## API Reference
-
-### Query Parameters
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `page` | number | Page number (0-indexed, default: 0) |
-| `per-page` | number | Items per page (max 10,000, default: 50) |
-| `target` | string | Filter by target URL (with/without trailing slash) |
-| `wm-property` | string | Filter by type: `in-reply-to`, `like-of`, `repost-of`, `mention-of`, `bookmark-of`, `rsvp` |
-
-### Webmention Types
-
-- `in-reply-to` - Replies
-- `like-of` - Likes
-- `repost-of` - Reposts/boosts
-- `mention-of` - General mentions
-- `bookmark-of` - Bookmarks
-- `rsvp` - RSVP responses
-
-## MongoDB Schema
-
-The plugin creates two MongoDB collections:
-
-### `webmentions`
-
-```javascript
-{
-  wmId: 12345,                     // Webmention ID (unique)
-  wmReceived: "2025-02-13T10:00:00.000Z",
-  wmProperty: "in-reply-to",
-  wmTarget: "https://example.com/post",
-  authorName: "Author Name",
-  authorUrl: "https://author.site/",
-  authorPhoto: "https://author.site/photo.jpg",
-  sourceUrl: "https://source.site/post",
-  sourceDomain: "source.site",
-  published: "2025-02-13T09:00:00.000Z",
-  contentHtml: "<p>Reply text...</p>",
-  contentText: "Reply text...",
-  name: "Post title",
-  hidden: false,
-  hiddenAt: null,
-  hiddenReason: null,  // "manual", "blocklist", "privacy"
-  syncedAt: "2025-02-13T10:00:00.000Z",
-  raw: { ... }  // Original JF2 entry
-}
-```
-
-### `webmentionBlocklist`
-
-```javascript
-{
-  domain: "spam.example.com",
-  reason: "spam",  // "spam", "privacy", "manual"
-  blockedAt: "2025-02-13T10:00:00.000Z",
-  mentionsHidden: 5
-}
-```
-
-## How It Works
-
-1. **Background Sync**: Runs every 15 minutes (configurable)
-2. **Incremental Fetching**: Uses `since_id` to only fetch new mentions
-3. **Blocklist Filtering**: Mentions from blocked domains are never stored
-4. **Pagination**: Fetches 100 mentions per page from webmention.io
-5. **Rate Limiting**: 500ms delay between pages to avoid rate limits
-6. **Caching**: Public API responses cached for 60 seconds (configurable)
-
-## HTML Sanitization
-
-All webmention HTML content is sanitized:
-- Strips empty bridgy links
-- Strips empty paragraphs
-- Downgrades heading levels (h1→h3, h2→h4)
-- Normalizes line breaks to paragraph breaks
-
-## Comparison with Other Plugins
-
-| Plugin | Purpose | Storage | API |
-|--------|---------|---------|-----|
-| **@rmdes/indiekit-endpoint-webmention-io** | Full moderation + public API | MongoDB | JF2 JSON |
-| `@rmdes/indiekit-endpoint-webmentions-proxy` | Simple proxy (no moderation) | None | JF2 JSON |
-| `@indiekit/endpoint-webmention` (upstream) | Admin dashboard only | None | HTML only |
-
-Use this plugin if you need:
-- Moderation capabilities
-- Domain blocking
-- Privacy removal (GDPR)
-- Public API with caching
-- Persistent storage
-
-Use `@rmdes/indiekit-endpoint-webmentions-proxy` if you only need a simple public API without moderation.
+Based on `@indiekit/endpoint-webmention-io` by [Paul Robert Lloyd](https://paulrobertlloyd.com).
 
 ## License
 
 MIT
-
-## Author
-
-Ricardo Mendes - [rmendes.net](https://rmendes.net)
-
-## Repository
-
-[https://github.com/rmdes/indiekit-endpoint-webmention-io](https://github.com/rmdes/indiekit-endpoint-webmention-io)

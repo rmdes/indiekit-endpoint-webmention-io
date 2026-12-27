@@ -5,7 +5,6 @@ import { testDatabase } from "../../helpers/database.js";
 
 import {
   blockDomain,
-  ensureBlocklistIndexes,
   getBlocklist,
   getBlockedDomainSet,
   getModerationSets,
@@ -19,7 +18,6 @@ const collection = database.collection("webmentionBlocklist");
 describe("endpoint-webmention-io/lib/storage/blocklist", () => {
   beforeEach(async () => {
     await collection.deleteMany({});
-    await ensureBlocklistIndexes(collection);
   });
 
   after(async () => {
@@ -56,10 +54,11 @@ describe("endpoint-webmention-io/lib/storage/blocklist", () => {
     assert.equal(entries[0].mentionsHidden, 7);
   });
 
-  it("Throws error other than duplicate domain", async () => {
+  it("Throws an error from the database", async () => {
     await assert.rejects(
       blockDomain(
         {
+          findOne: async () => null,
           async insertOne() {
             throw Object.assign(new Error("Connection refused"), { code: 89 });
           },

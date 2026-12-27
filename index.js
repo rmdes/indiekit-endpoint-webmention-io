@@ -1,7 +1,7 @@
 import path from "node:path";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { waitForReady } from "@rmdes/indiekit-startup-gate";
 import express from "express";
 
 import { WEBMENTION_BLOCKS } from "./lib/blocks.js";
@@ -9,7 +9,7 @@ import { apiController } from "./lib/controllers/api.js";
 import { blocklistController } from "./lib/controllers/blocklist.js";
 import { dashboardController } from "./lib/controllers/dashboard.js";
 import { syncController } from "./lib/controllers/sync-controller.js";
-import { startSync, stopSync } from "./lib/sync.js";
+import { startSync } from "./lib/sync.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -20,11 +20,10 @@ const defaults = {
   mountPath: "/webmentions",
   syncInterval: 900_000, // 15 minutes
   cacheTtl: 60, // seconds for public API Cache-Control
+  token: process.env.WEBMENTION_IO_TOKEN,
 };
 
 export default class WebmentionEndpoint {
-  _stopGate;
-
   name = "Webmention moderation endpoint";
 
   constructor(options = {}) {
@@ -71,6 +70,12 @@ export default class WebmentionEndpoint {
     protectedRouter.post("/:wmId/hide", dashboardController.hide);
     protectedRouter.post("/:wmId/unhide", dashboardController.unhide);
 
+    // Block an author (hides all their mentions, now and later)
+    protectedRouter.post(
+      "/:wmId/block-author",
+      dashboardController.blockAuthor,
+    );
+
     // Block a domain (hides all mentions + adds to blocklist)
     protectedRouter.post("/block", dashboardController.blockDomainHandler);
 
@@ -78,6 +83,12 @@ export default class WebmentionEndpoint {
     protectedRouter.post(
       "/quarantine",
       dashboardController.quarantineDomainHandler,
+    );
+
+    // Unblock an author
+    protectedRouter.post(
+      "/blocklist/author/delete",
+      blocklistController.unblockAuthor,
     );
 
     // Unblock a domain
@@ -108,9 +119,23 @@ export default class WebmentionEndpoint {
   init(Indiekit) {
     Indiekit.addEndpoint(this);
 
-    // Add MongoDB collections
-    Indiekit.addCollection("webmentions");
-    Indiekit.addCollection("webmentionBlocklist");
+    Indiekit.addCollection("webmentions", [
+      { key: { wmId: 1 }, unique: true },
+      { key: { wmTarget: 1, hidden: 1 } },
+      { key: { sourceDomain: 1 } },
+    ]);
+    Indiekit.addCollection("webmentionBlocklist", [
+      { key: { domain: 1 }, unique: true },
+    ]);
+    Indiekit.addCollection("webmentionBlockedAuthors", [
+      { key: { url: 1 }, unique: true },
+    ]);
+    Indiekit.addCollection("hcardCache", [
+      { key: { domain: 1 }, unique: true },
+    ]);
+
+    const { me } = Indiekit.publication ?? Indiekit.config.publication ?? {};
+    this.options.domain ||= me && new URL(me).hostname;
 
     // Store config in application for controller access
     Indiekit.config.application.webmentionConfig = this.options;
@@ -119,16 +144,12 @@ export default class WebmentionEndpoint {
     // Store database getter for controller access
     Indiekit.config.application.getWebmentionDb = () => Indiekit.database;
 
-    // Start background sync if database is available
-    if (Indiekit.config.application.mongodbUrl) {
-      this._stopGate = waitForReady(() => startSync(Indiekit, this.options), {
-        label: "Webmention.io",
-      });
+    if (this.options.token) {
+      this._stopSync = startSync(Indiekit, this.options);
     }
   }
 
   destroy() {
-    this._stopGate?.();
-    stopSync();
+    this._stopSync?.();
   }
 }

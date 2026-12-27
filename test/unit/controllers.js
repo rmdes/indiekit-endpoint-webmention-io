@@ -12,6 +12,7 @@ import { upsertWebmention } from "../../lib/storage/webmentions.js";
 const { client, database, mongoServer } = await testDatabase();
 const webmentions = database.collection("webmentions");
 const blocklist = database.collection("webmentionBlocklist");
+const blockedAuthors = database.collection("webmentionBlockedAuthors");
 
 /**
  * Express request double carrying what these controllers read.
@@ -92,6 +93,7 @@ describe("endpoint-webmention-io/lib/controllers", () => {
   beforeEach(async () => {
     await webmentions.deleteMany({});
     await blocklist.deleteMany({});
+    await blockedAuthors.deleteMany({});
     mock.method(console, "error", () => {});
   });
 
@@ -329,6 +331,56 @@ describe("endpoint-webmention-io/lib/controllers", () => {
       assert.equal(await blocklist.countDocuments(), 0);
       assert.equal(doc.hidden, false);
       assert.match(response.redirectedTo, /unblocked=1&unhidden=1/);
+    });
+
+    it("Blocks and unblocks one author, not others on that domain", async () => {
+      const by = (id, name) => ({
+        ...mention(id),
+        author: { name, url: `https://social.example/@${name}` },
+      });
+      const url = "https://social.example/@spam";
+      for (const item of [by(1, "spam"), by(2, "friend"), by(3, "spam")]) {
+        await upsertWebmention(webmentions, item);
+      }
+      const hidden = async () => {
+        const items = await webmentions.find({ hidden: true }).toArray();
+        return items.map((item) => item.wmId).sort();
+      };
+
+      const blocked = mockResponse();
+      await dashboardController.blockAuthor(
+        mockRequest({ params: { wmId: "1" } }),
+        blocked,
+      );
+      assert.deepEqual(await hidden(), [1, 3]);
+      assert.match(blocked.redirectedTo, /blocked=1/);
+
+      const list = mockResponse();
+      await blocklistController.list(mockRequest(), list);
+      assert.equal(list.view.locals.authors[0].url, url);
+      assert.equal(list.view.locals.authors[0].mentionsHidden, 2);
+
+      const unblocked = mockResponse();
+      await blocklistController.unblockAuthor(
+        mockRequest({ body: { url } }),
+        unblocked,
+      );
+      assert.deepEqual(await hidden(), []);
+      assert.equal(await blockedAuthors.countDocuments(), 0);
+      assert.match(unblocked.redirectedTo, /unblocked=1&unhidden=2/);
+    });
+
+    it("Says so when a mention has no author to block", async () => {
+      await upsertWebmention(webmentions, { ...mention(1), author: {} });
+      const response = mockResponse();
+
+      await dashboardController.blockAuthor(
+        mockRequest({ params: { wmId: "1" } }),
+        response,
+      );
+
+      assert.match(response.redirectedTo, /error=no-author/);
+      assert.equal(await blockedAuthors.countDocuments(), 0);
     });
 
     it("Decodes a domain that arrived URL-encoded", async () => {
