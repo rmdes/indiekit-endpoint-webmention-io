@@ -133,8 +133,8 @@
     </span>
     <span class="wm-stats__item">
       <span class="wm-stats__count">{{ counts.total }}</span> {{ __("webmention-io.counts.total") }}
-    </div>
-    <div>
+    </span>
+    <span class="wm-stats__item">
       <span class="wm-stats__count">{{ counts.quarantined or 0 }}</span> {{ __("webmention-io.counts.quarantined") }}
     </span>
   </div>
@@ -151,7 +151,7 @@
       <button type="submit" class="button button--small">{{ __("webmention-io.sync.now") }}</button>
     </form>
     <form method="post" action="{{ wmEndpoint }}/sync/full" style="display:inline"
-          onsubmit="return confirm('This will clear all cached webmentions and re-fetch from webmention.io. Continue?')">
+          onsubmit="return confirm('This will update all webmentions, and remove those no longer on webmention.io. Hidden webmentions stay hidden. Continue?')">
       <button type="submit" class="button button--small button--secondary">{{ __("webmention-io.sync.full") }}</button>
     </form>
     <a href="{{ wmEndpoint }}/blocklist" class="button button--small button--secondary">{{ __("webmention-io.blocklist.title") }}</a>
@@ -205,6 +205,13 @@
       {% else %}
         <form method="post" action="{{ wmEndpoint }}/{{ item.id }}/hide" style="display:inline">
           <button type="submit" class="button button--small button--secondary">{{ __("webmention-io.actions.hide") }}</button>
+        </form>
+      {% endif %}
+
+      {% if item.hasAuthor %}
+        <form method="post" action="{{ wmEndpoint }}/{{ item.id }}/block-author" style="display:inline"
+              onsubmit="return confirm('Block all webmentions from this author?')">
+          <button type="submit" class="button button--small button--secondary">{{ __("webmention-io.actions.blockAuthor") }}</button>
         </form>
       {% endif %}
 

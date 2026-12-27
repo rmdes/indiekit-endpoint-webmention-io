@@ -4,10 +4,8 @@ import { after, beforeEach, describe, it } from "node:test";
 import { testDatabase } from "../../helpers/database.js";
 
 import {
-  deleteAll,
   deleteByDomain,
   documentToJf2,
-  ensureIndexes,
   getDomainsWithMissingPhotos,
   getMaxWmId,
   getWebmentionCounts,
@@ -48,7 +46,6 @@ const mention = (overrides = {}) => ({
 describe("endpoint-webmention-io/lib/storage/webmentions", () => {
   beforeEach(async () => {
     await collection.deleteMany({});
-    await ensureIndexes(collection);
   });
 
   after(async () => {
@@ -209,9 +206,8 @@ describe("endpoint-webmention-io/lib/storage/webmentions", () => {
       assert.equal(await collection.countDocuments(), 1);
     });
 
-    // `$setOnInsert` means a re-sync leaves stored entries alone. That is what
-    // keeps a moderation decision from being undone the next time the mention
-    // comes back from webmention.io.
+    // A moderation decision is not undone the next time the mention comes
+    // back from webmention.io.
     it("Leaves a hidden webmention hidden when synced again", async () => {
       await upsertWebmention(collection, mention());
       await hideWebmention(collection, 1, "manual");
@@ -325,7 +321,7 @@ describe("endpoint-webmention-io/lib/storage/webmentions", () => {
       // distinction.
       await upsertWebmention(collection, mention({ "wm-id": 10 }));
       await upsertWebmention(collection, mention({ "wm-id": 11 }), {
-        quarantined: true,
+        hiddenReason: "quarantine",
       });
 
       const counts = await getWebmentionCounts(collection);
@@ -338,21 +334,21 @@ describe("endpoint-webmention-io/lib/storage/webmentions", () => {
 
     it("a quarantined insert lands hidden, and a later sync leaves it alone", async () => {
       await upsertWebmention(collection, mention({ "wm-id": 12 }), {
-        quarantined: true,
+        hiddenReason: "quarantine",
       });
 
       const stored = await collection.findOne({ wmId: 12 });
       assert.equal(stored.hidden, true);
       assert.equal(stored.hiddenReason, "quarantine");
 
-      // Approving it must stick: upsert uses $setOnInsert, so re-syncing the
-      // same mention must not hide it again.
+      // Approving it must stick: re-syncing the same mention must not hide
+      // it again.
       await collection.updateOne(
         { wmId: 12 },
         { $set: { hidden: false, hiddenReason: null } },
       );
       await upsertWebmention(collection, mention({ "wm-id": 12 }), {
-        quarantined: true,
+        hiddenReason: "quarantine",
       });
 
       assert.equal((await collection.findOne({ wmId: 12 })).hidden, false);
@@ -438,11 +434,6 @@ describe("endpoint-webmention-io/lib/storage/webmentions", () => {
       assert.equal(await deleteByDomain(collection, "spam.example"), 1);
       assert.equal(await collection.countDocuments(), 1);
     });
-
-    it("Deletes everything", async () => {
-      assert.equal(await deleteAll(collection), 2);
-      assert.equal(await collection.countDocuments(), 0);
-    });
   });
 
   describe("author backfill", () => {
@@ -481,6 +472,22 @@ describe("endpoint-webmention-io/lib/storage/webmentions", () => {
 
       assert.equal(updated, 1);
       assert.equal(doc.authorPhoto, "https://bob.example/me.jpg");
+    });
+
+    // Several people can share a domain
+    it("Doesn’t replace the address of an author without a photo", async () => {
+      const url = "https://social.example/@bob";
+      await upsertWebmention(
+        collection,
+        mention({ author: { name: "Bob", url } }),
+      );
+
+      await updateAuthorDataByDomain(collection, "social.example", {
+        photoUrl: "https://social.example/logo.png",
+        authorUrl: "https://social.example/",
+      });
+
+      assert.equal((await collection.findOne({ wmId: 1 })).authorUrl, url);
     });
 
     it("Does nothing when given no data", async () => {

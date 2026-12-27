@@ -154,4 +154,37 @@
 {% else %}
 <p>{{ __("webmention-io.blocklist.empty") }}</p>
 {% endif %}
+
+{% if authors.length > 0 %}
+{{ heading({
+  level: 2,
+  text: __("webmention-io.blocklist.authors") + " (" + authors.length + ")"
+}) }}
+
+<table class="bl-table">
+  <thead>
+    <tr>
+      <th>{{ __("webmention-io.blocklist.authorLabel") }}</th>
+      <th>{{ __("webmention-io.blocklist.mentionsHidden") }}</th>
+      <th>{{ __("webmention-io.blocklist.blockedAt") }}</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for author in authors %}
+    <tr>
+      <td><strong>{{ author.url }}</strong></td>
+      <td>{{ author.mentionsHidden or 0 }}</td>
+      <td>{% if author.blockedAt %}{{ author.blockedAt | date("PPp") }}{% endif %}</td>
+      <td>
+        <form method="post" action="{{ wmEndpoint }}/blocklist/author/delete" style="display:inline">
+          <input type="hidden" name="url" value="{{ author.url }}">
+          {{ button({ text: __("webmention-io.blocklist.unblock") }) }}
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
 {% endblock %}
